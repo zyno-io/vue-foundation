@@ -29,7 +29,7 @@ test.describe('Confirm Modal', () => {
 
         await page.click('.vf-alert button:has-text("Cancel")');
         await expect(alertLocator(page)).toHaveCount(0);
-        await expect(demoResult(page, 'demo-confirm')).toHaveText('Cancelled');
+        await expect(demoResult(page, 'demo-confirm')).toHaveText('Canceled');
     });
 
     test('confirm destroy has destructive styling', async ({ page }) => {

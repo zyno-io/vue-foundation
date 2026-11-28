@@ -13,6 +13,6 @@ const result = ref('');
 
 async function handleConfirm() {
     const ok = await showConfirm('Confirm Action', 'Do you want to proceed?');
-    result.value = ok ? 'Confirmed' : 'Cancelled';
+    result.value = ok ? 'Confirmed' : 'Canceled';
 }
 </script>

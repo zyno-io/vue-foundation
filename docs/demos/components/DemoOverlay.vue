@@ -26,7 +26,7 @@ const SimpleOverlay = defineComponent({
                     header: () => 'Overlay Example',
                     default: () => h('p', 'This component was shown using presentOverlay(). Click a button or the backdrop to close.'),
                     footer: () => [
-                        h('button', { type: 'button', onClick: () => props.callback('cancelled') }, 'Cancel'),
+                        h('button', { type: 'button', onClick: () => props.callback('canceled') }, 'Cancel'),
                         h('button', { onClick: () => props.callback('confirmed') }, 'Confirm')
                     ]
                 }

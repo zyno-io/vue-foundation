@@ -13,6 +13,6 @@ const result = ref('');
 
 async function handleConfirmDestroy() {
     const ok = await showConfirmDestroy('Destructive Action', 'This cannot be undone. Continue?');
-    result.value = ok ? 'Destroyed' : 'Cancelled';
+    result.value = ok ? 'Destroyed' : 'Canceled';
 }
 </script>
