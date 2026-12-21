@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent } from 'vue';
 
+import { closestTooltipText } from '../../helpers/tooltip-hosts';
 import { vTooltip } from '../tooltip';
 
 vi.mock('@/components', () => ({
@@ -85,6 +86,24 @@ describe('v-tooltip', () => {
 
         await wrapper.find('span').trigger('click');
         expect(document.querySelector('.vf-tooltip')).toBeFalsy();
+    });
+
+    it('removes tooltip on a click inside that stops propagating', async () => {
+        const wrapper = mountTooltip('<span v-tooltip="tip"><a @click.stop>Tap me</a></span>', () => ({ tip: 'Hello' }));
+        await wrapper.find('span').trigger('mouseenter');
+        vi.runAllTimers();
+        expect(document.querySelector('.vf-tooltip')).toBeTruthy();
+
+        await wrapper.find('a').trigger('click');
+        expect(document.querySelector('.vf-tooltip')).toBeFalsy();
+    });
+
+    it('offers its text to a menu opened inside it, as plain text', async () => {
+        const wrapper = mountTooltip('<span v-tooltip="tip" html><a>Tap me</a></span>', () => ({ tip: '<b>Added</b> today' }));
+        expect(closestTooltipText(wrapper.find('a').element)).toBe('Added today');
+
+        wrapper.unmount();
+        expect(closestTooltipText(wrapper.find('a').element)).toBeNull();
     });
 
     it('cleans up on unmount', async () => {

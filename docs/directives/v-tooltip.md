@@ -31,6 +31,8 @@ Displays a tooltip that follows the cursor on hover. The tooltip auto-positions 
 
 Pass `null` as the binding value to conditionally disable the tooltip.
 
+A click anywhere inside the element hides the tooltip, even one whose handler stops propagation. When a tap opens a [context menu](../helpers/context-menu.md#tooltips-on-touch) from the element or something inside it, the menu shows the tooltip's text at its top instead.
+
 Style the tooltip with the `.vf-tooltip` CSS class.
 
 ## Demo
