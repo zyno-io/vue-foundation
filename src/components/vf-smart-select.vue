@@ -41,8 +41,7 @@
                             <!-- Rendered as text: titles are usually data (names, labels) and must not be
                                  parsed as markup. Use this slot for rich content. -->
                             <div v-if="option.key === CreateSymbol && shouldShowCreateTextOnNewItem" class="title">
-                                Create <strong>{{ option.title }}</strong
-                                >...
+                                Create <strong>{{ option.title }}</strong>...
                             </div>
                             <div v-else class="title">{{ option.title }}</div>
                             <div v-if="option.subtitle" class="subtitle">{{ option.subtitle }}</div>

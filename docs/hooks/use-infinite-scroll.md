@@ -50,8 +50,8 @@ All options are optional. Provide only the ones you need.
 </template>
 
 <script setup>
-import { ref } from 'vue';
 import { useInfiniteScroll } from '@zyno-io/vue-foundation';
+import { ref } from 'vue';
 
 const items = ref([]);
 const loading = ref(false);

@@ -15,8 +15,8 @@ yarn add vue date-fns lodash
 ```
 
 ```typescript
-import { createApp } from 'vue';
 import { installVf, configureVf, OverlayContainer } from '@zyno-io/vue-foundation';
+import { createApp } from 'vue';
 import '@zyno-io/vue-foundation/dist/vue-foundation.css';
 
 import App from './App.vue';

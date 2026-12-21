@@ -14,6 +14,7 @@ Wraps `configureOpenApiClient` from `@zyno-io/openapi-client-codegen` with autom
 
 ```typescript
 import { configureVfOpenApiClient } from '@zyno-io/vue-foundation';
+
 import { apiClient } from './api-client';
 
 configureVfOpenApiClient(apiClient, {
@@ -43,6 +44,7 @@ yarn add @zyno-io/openapi-client-codegen
 
 ```typescript
 import { configureVfOpenApiClient, handleErrorAndAlert } from '@zyno-io/vue-foundation';
+
 import { apiClient } from './api-client';
 
 configureVfOpenApiClient(apiClient, {

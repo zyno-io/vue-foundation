@@ -33,8 +33,8 @@ Call `useResizeWatcher` inside a component's `setup` function. The callback is r
 
 ```vue
 <script setup>
-import { ref } from 'vue';
 import { useResizeWatcher } from '@zyno-io/vue-foundation';
+import { ref } from 'vue';
 
 const columns = ref(3);
 

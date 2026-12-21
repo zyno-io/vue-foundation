@@ -11,9 +11,7 @@
             />
         </div>
 
-        <p>
-            Normalized value: <code>{{ dateValue || '(empty)' }}</code>
-        </p>
+        <p>Normalized value: <code>{{ dateValue || '(empty)' }}</code></p>
     </div>
 </template>
 
