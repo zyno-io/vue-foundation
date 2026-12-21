@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { showContextMenu } from '../context-menu';
+import { registerTooltipHost } from '../tooltip-hosts';
 
 function createMouseEvent(x = 100, y = 100) {
     const target = document.createElement('div');
@@ -240,6 +241,95 @@ describe('headings', () => {
         expect((document.activeElement as HTMLElement).innerText).toBe('Unassign');
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
         expect((document.activeElement as HTMLElement).innerText).toBe('Assign');
+    });
+});
+
+describe('tooltip text on touch', () => {
+    /** A link inside an element carrying a tooltip, as the event that opens a menu from the link. */
+    function createTipTarget(click: MouseEvent, tip = 'Added today') {
+        const host = document.createElement('span');
+        const target = document.createElement('a');
+        host.appendChild(target);
+        document.body.appendChild(host);
+        registerTooltipHost(host, () => tip);
+        Object.defineProperty(click, 'currentTarget', { value: target });
+        return click;
+    }
+
+    function press(pointerType: string) {
+        document.dispatchEvent(new PointerEvent('pointerdown', { pointerType, bubbles: true }));
+    }
+
+    function menuChildren() {
+        return Array.from(document.querySelector('.vf-context-menu')!.children) as HTMLElement[];
+    }
+
+    function tap() {
+        press('touch');
+        return new PointerEvent('click', { pointerType: 'touch', clientX: 100, clientY: 100, detail: 1 });
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it("leads a tapped menu with the nearest tooltip's text and a separator", () => {
+        const event = createTipTarget(tap());
+        showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
+
+        const [tip, separator, item] = menuChildren();
+        expect(tip!.classList.contains('tip')).toBe(true);
+        expect(tip!.innerText).toBe('Added today');
+        expect(tip!.getAttribute('role')).toBe('presentation');
+        // Wraps within the items' width instead of widening the menu.
+        expect(tip!.style.contain).toBe('inline-size');
+        expect(separator!.classList.contains('separator')).toBe(true);
+        expect(item!.innerText).toBe('Call');
+    });
+
+    it('reads a touch from the press when the click itself has no pointer type', () => {
+        const event = createTipTarget(new MouseEvent('click', { clientX: 100, clientY: 100, detail: 1 }));
+        press('touch');
+        showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
+
+        expect(document.querySelector('.vf-context-menu .tip')).not.toBeNull();
+    });
+
+    it('leaves a mouse-opened menu alone: the tooltip showed on hover', () => {
+        const event = createTipTarget(new MouseEvent('click', { clientX: 100, clientY: 100, detail: 1 }));
+        press('mouse');
+        showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
+
+        expect(document.querySelector('.vf-context-menu .tip')).toBeNull();
+        expect(menuChildren()).toHaveLength(1);
+    });
+
+    it("trusts a tap's press over a click that reports a mouse", () => {
+        press('touch');
+        const event = createTipTarget(new PointerEvent('click', { pointerType: 'mouse', clientX: 100, clientY: 100, detail: 1 }));
+        showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
+
+        expect(document.querySelector('.vf-context-menu .tip')).not.toBeNull();
+    });
+
+    it("ignores a stale tap for a menu from the keyboard's context-menu key", () => {
+        press('touch');
+        const now = performance.now();
+        vi.spyOn(performance, 'now').mockReturnValue(now + 60_000);
+        const event = createTipTarget(new PointerEvent('contextmenu', { pointerType: '', clientX: 100, clientY: 100 }));
+        showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
+
+        expect(document.querySelector('.vf-context-menu .tip')).toBeNull();
+    });
+
+    it('keeps the menu open when the tip is tapped, and the arrows skip it', () => {
+        const event = createTipTarget(tap());
+        const handler = vi.fn();
+        showContextMenu(event, { items: [{ title: 'Call', handler }] });
+
+        document.querySelector<HTMLElement>('.tip')!.click();
+        expect(document.querySelector('.vf-context-menu')).not.toBeNull();
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        expect((document.activeElement as HTMLElement).innerText).toBe('Call');
     });
 });
 

@@ -79,6 +79,12 @@ showContextMenu(e, {
 });
 ```
 
+## Tooltips on touch
+
+A touch screen can't hover, so a `v-tooltip` on whatever opens a menu never gets a chance to show. When a tap (or a pen) opens the menu, the text of the tooltip on the target, or on its nearest ancestor that has one, leads the menu as a `.tip` element (`role="presentation"`, plain text even for an `html` tooltip, keeping its line breaks; it wraps within the width the items set) followed by a separator. Like a heading it is never focused and clicking it leaves the menu open. Menus opened with a mouse or the keyboard are unchanged: there the tooltip showed on hover. A tooltip written `v-tooltip.no-menu` stays out of the menu, and no ancestor's tooltip shows in its place.
+
+The tooltip itself hides on any click inside its element, even one whose handler stops propagation.
+
 ## Submenus
 
 An item with `items` opens a flyout submenu on hover or click instead of running a handler (`handler` is ignored on such items). Submenus nest to any depth, position themselves beside their parent — flipping to the other side when out of room — and use the same viewport pinning/scrolling as the root menu. The parent item gets the `.has-submenu` class, a `.submenu-caret` element, and `.submenu-open` while its submenu is showing.

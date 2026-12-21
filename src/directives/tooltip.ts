@@ -2,6 +2,8 @@ import type { DirectiveBinding, ObjectDirective } from 'vue';
 
 import { showAlert } from '@/components';
 
+import { htmlToText, registerTooltipHost, unregisterTooltipHost } from '../helpers/tooltip-hosts';
+
 type TooltipValue = string | null | false | undefined;
 
 export const vTooltip: ObjectDirective<TooltipElement, TooltipValue> = {
@@ -31,7 +33,8 @@ function createTip(el: TooltipElement, binding: DirectiveBinding<TooltipValue>) 
         const config: ITooltipOptions = {
             content: tipText,
             html: el.getAttribute('html') !== null,
-            alertOnTap: el.getAttribute('alert-on-tap') !== null
+            alertOnTap: el.getAttribute('alert-on-tap') !== null,
+            inMenu: !binding.modifiers['no-menu']
         };
 
         if (!el[TooltipState]) {
@@ -56,6 +59,8 @@ interface ITooltipOptions {
     html?: boolean;
     class?: string | string[];
     alertOnTap?: boolean;
+    /** Whether a menu opened by a tap leads with this tip. Off (`v-tooltip.no-menu`) for a tip that only names the menu's button. */
+    inMenu?: boolean;
 }
 
 class VfTooltip {
@@ -76,7 +81,14 @@ class VfTooltip {
     ) {
         el.addEventListener('mouseenter', this.handleTargetMouseEnterWithContext);
         el.addEventListener('mouseleave', this.handleTargetMouseLeaveWithContext);
-        el.addEventListener('click', this.handleTargetMouseLeaveWithContext);
+        // Capture phase: a click inside that stops propagating (say, one opening a menu) still hides
+        // the tip. A touch sends no mouseleave, so nothing else would.
+        el.addEventListener('click', this.handleTargetMouseLeaveWithContext, true);
+        // A menu opened by a tap shows this tip's text in place of the tip itself.
+        registerTooltipHost(el, () => {
+            if (this.config.inMenu === false) return null;
+            return this.config.html ? htmlToText(this.config.content) : this.config.content;
+        });
         if (config.alertOnTap) el.addEventListener('touchstart', () => this.showTapAlert());
     }
 
@@ -202,6 +214,7 @@ class VfTooltip {
 
         this.el.removeEventListener('mouseenter', this.handleTargetMouseEnterWithContext);
         this.el.removeEventListener('mouseleave', this.handleTargetMouseLeaveWithContext);
-        this.el.removeEventListener('click', this.handleTargetMouseLeaveWithContext);
+        this.el.removeEventListener('click', this.handleTargetMouseLeaveWithContext, true);
+        unregisterTooltipHost(this.el);
     }
 }

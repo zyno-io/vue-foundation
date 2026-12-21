@@ -1,3 +1,5 @@
+import { closestTooltipText, isTouchEvent } from './tooltip-hosts';
+
 export interface ContextMenuItem {
     title: string;
     /**
@@ -69,6 +71,9 @@ export function showContextMenu(e: MouseEvent | KeyboardEvent, config: ContextMe
     let keyboardUsed = fromKeyboard;
 
     const rootMenu = buildMenu(config.items);
+    // A tap can't hover, so the target's tooltip never had a chance to show: lead with its text.
+    const tip = !fromKeyboard && isTouchEvent(e) ? closestTooltipText(target) : null;
+    if (tip) rootMenu.el.prepend(...buildTip(tip));
     wrapperEl.appendChild(rootMenu.el);
 
     if (fromKeyboard) {
@@ -221,6 +226,25 @@ export function showContextMenu(e: MouseEvent | KeyboardEvent, config: ContextMe
                 menuEl.remove();
             }
         };
+    }
+
+    /** The tooltip's text and a separator under it, to lead the menu. */
+    function buildTip(text: string): HTMLElement[] {
+        const tipEl = document.createElement('div');
+        tipEl.classList.add('tip');
+        // Like a heading: not an item, so read with the menu but never focused or activated.
+        tipEl.setAttribute('role', 'presentation');
+        // Wraps within the width the items set, rather than stretching the menu to the viewport.
+        tipEl.style.contain = 'inline-size';
+        tipEl.innerText = text;
+        // Inert: a click here must not reach the overlay, which would close the menu.
+        tipEl.addEventListener('click', e => e.stopPropagation());
+
+        const separatorEl = document.createElement('div');
+        separatorEl.classList.add('separator');
+        separatorEl.setAttribute('role', 'separator');
+
+        return [tipEl, separatorEl];
     }
 
     function positionSubmenu(menuEl: HTMLElement, itemEl: HTMLElement, parentMenuEl: HTMLElement) {
