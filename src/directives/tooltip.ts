@@ -33,7 +33,8 @@ function createTip(el: TooltipElement, binding: DirectiveBinding<TooltipValue>) 
         const config: ITooltipOptions = {
             content: tipText,
             html: el.getAttribute('html') !== null,
-            alertOnTap: el.getAttribute('alert-on-tap') !== null
+            alertOnTap: el.getAttribute('alert-on-tap') !== null,
+            inMenu: !binding.modifiers['no-menu']
         };
 
         if (!el[TooltipState]) {
@@ -58,6 +59,8 @@ interface ITooltipOptions {
     html?: boolean;
     class?: string | string[];
     alertOnTap?: boolean;
+    /** Whether a menu opened by a tap leads with this tip. Off (`v-tooltip.no-menu`) for a tip that only names the menu's button. */
+    inMenu?: boolean;
 }
 
 class VfTooltip {
@@ -82,7 +85,10 @@ class VfTooltip {
         // the tip. A touch sends no mouseleave, so nothing else would.
         el.addEventListener('click', this.handleTargetMouseLeaveWithContext, true);
         // A menu opened by a tap shows this tip's text in place of the tip itself.
-        registerTooltipHost(el, () => (this.config.html ? htmlToText(this.config.content) : this.config.content));
+        registerTooltipHost(el, () => {
+            if (this.config.inMenu === false) return null;
+            return this.config.html ? htmlToText(this.config.content) : this.config.content;
+        });
         if (config.alertOnTap) el.addEventListener('touchstart', () => this.showTapAlert());
     }
 

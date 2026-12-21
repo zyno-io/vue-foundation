@@ -23,12 +23,14 @@ export function unregisterTooltipHost(el: Element) {
     hosts.delete(el);
 }
 
-/** The text of the tooltip `el` or its nearest ancestor carries, as plain text; null when none does. */
+/**
+ * The text of the tooltip `el` or its nearest ancestor carries, as plain text. Null when none does,
+ * or when the nearest one opts out of menus: an ancestor's tip doesn't stand in for it.
+ */
 export function closestTooltipText(el: Element | null): string | null {
     for (let node = el; node; node = node.parentElement) {
         const getText = hosts.get(node);
-        const text = getText?.()?.trim();
-        if (text) return text;
+        if (getText) return getText()?.trim() || null;
     }
     return null;
 }

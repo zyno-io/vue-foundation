@@ -106,6 +106,18 @@ describe('v-tooltip', () => {
         expect(closestTooltipText(wrapper.find('a').element)).toBeNull();
     });
 
+    it('keeps its text out of menus with the no-menu modifier, and so does no ancestor', async () => {
+        const wrapper = mountTooltip('<div v-tooltip="outer"><button v-tooltip.no-menu="tip"><i /></button></div>', () => ({
+            outer: 'Row',
+            tip: 'More actions'
+        }));
+        expect(closestTooltipText(wrapper.find('i').element)).toBeNull();
+
+        await wrapper.find('button').trigger('mouseenter');
+        vi.runAllTimers();
+        expect(document.querySelector('.vf-tooltip .content')?.textContent).toBe('More actions');
+    });
+
     it('cleans up on unmount', async () => {
         const wrapper = await showTooltip();
 
