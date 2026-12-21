@@ -25,12 +25,8 @@
             </button>
         </div>
 
-        <p>
-            Save triggered: <strong>{{ saveCount }}</strong> times
-        </p>
-        <p>
-            Cancel triggered: <strong>{{ escapeCount }}</strong> times
-        </p>
+        <p>Save triggered: <strong>{{ saveCount }}</strong> times</p>
+        <p>Cancel triggered: <strong>{{ escapeCount }}</strong> times</p>
     </div>
 </template>
 

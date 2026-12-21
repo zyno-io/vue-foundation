@@ -18,12 +18,8 @@
             </button>
         </div>
 
-        <p>
-            Default confirmed: <strong>{{ defaultCount }}</strong> times
-        </p>
-        <p>
-            Custom confirmed: <strong>{{ customCount }}</strong> times
-        </p>
+        <p>Default confirmed: <strong>{{ defaultCount }}</strong> times</p>
+        <p>Custom confirmed: <strong>{{ customCount }}</strong> times</p>
     </div>
 </template>
 

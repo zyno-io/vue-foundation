@@ -23,9 +23,7 @@
 
         <p v-if="formatError" style="margin-bottom: 8px; color: var(--vp-c-danger-1)">{{ formatError }}</p>
 
-        <p style="margin-bottom: 8px">
-            <strong>ISO input:</strong> <code>{{ isoDate }}</code>
-        </p>
+        <p style="margin-bottom: 8px"><strong>ISO input:</strong> <code>{{ isoDate }}</code></p>
 
         <table :key="configKey" style="border-collapse: collapse; width: 100%">
             <thead>
