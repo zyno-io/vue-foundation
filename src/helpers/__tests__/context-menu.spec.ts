@@ -264,14 +264,23 @@ describe('tooltip text on touch', () => {
         return Array.from(document.querySelector('.vf-context-menu')!.children) as HTMLElement[];
     }
 
+    function tap() {
+        press('touch');
+        return new PointerEvent('click', { pointerType: 'touch', clientX: 100, clientY: 100, detail: 1 });
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
     it("leads a tapped menu with the nearest tooltip's text and a separator", () => {
-        const event = createTipTarget(new PointerEvent('click', { pointerType: 'touch', clientX: 100, clientY: 100, detail: 1 }));
+        const event = createTipTarget(tap());
         showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
 
         const [tip, separator, item] = menuChildren();
         expect(tip!.classList.contains('tip')).toBe(true);
         expect(tip!.innerText).toBe('Added today');
         expect(tip!.getAttribute('role')).toBe('presentation');
+        // Wraps within the items' width instead of widening the menu.
+        expect(tip!.style.contain).toBe('inline-size');
         expect(separator!.classList.contains('separator')).toBe(true);
         expect(item!.innerText).toBe('Call');
     });
@@ -293,8 +302,26 @@ describe('tooltip text on touch', () => {
         expect(menuChildren()).toHaveLength(1);
     });
 
+    it("trusts a tap's press over a click that reports a mouse", () => {
+        press('touch');
+        const event = createTipTarget(new PointerEvent('click', { pointerType: 'mouse', clientX: 100, clientY: 100, detail: 1 }));
+        showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
+
+        expect(document.querySelector('.vf-context-menu .tip')).not.toBeNull();
+    });
+
+    it("ignores a stale tap for a menu from the keyboard's context-menu key", () => {
+        press('touch');
+        const now = performance.now();
+        vi.spyOn(performance, 'now').mockReturnValue(now + 60_000);
+        const event = createTipTarget(new PointerEvent('contextmenu', { pointerType: '', clientX: 100, clientY: 100 }));
+        showContextMenu(event, { items: [{ title: 'Call', handler: vi.fn() }] });
+
+        expect(document.querySelector('.vf-context-menu .tip')).toBeNull();
+    });
+
     it('keeps the menu open when the tip is tapped, and the arrows skip it', () => {
-        const event = createTipTarget(new PointerEvent('click', { pointerType: 'touch', clientX: 100, clientY: 100, detail: 1 }));
+        const event = createTipTarget(tap());
         const handler = vi.fn();
         showContextMenu(event, { items: [{ title: 'Call', handler }] });
 

@@ -7,15 +7,21 @@
 /** Each element carrying a tooltip, with the text it shows. */
 const hosts = new WeakMap<Element, () => string | null>();
 
-/** The kind of pointer behind the latest press, anywhere on the page. */
-let lastPointerType: string | undefined;
+/** The latest press anywhere on the page: the kind of pointer, and when (`performance.now()`). */
+let lastPress: { type: string; at: number } | undefined;
 let trackingPointer = false;
+
+/** How long a press still explains the event that follows it (a tap's click comes well inside this). */
+const PRESS_WINDOW_MS = 1500;
 
 export function registerTooltipHost(el: Element, getText: () => string | null) {
     hosts.set(el, getText);
     if (!trackingPointer && typeof document !== 'undefined') {
         trackingPointer = true;
-        document.addEventListener('pointerdown', e => (lastPointerType = e.pointerType), { capture: true, passive: true });
+        document.addEventListener('pointerdown', e => (lastPress = { type: e.pointerType, at: performance.now() }), {
+            capture: true,
+            passive: true
+        });
     }
 }
 
@@ -35,14 +41,35 @@ export function closestTooltipText(el: Element | null): string | null {
     return null;
 }
 
-/** Whether `e` came from a touch (or pen) rather than a mouse. */
+/**
+ * Whether `e` came from a touch (or pen) rather than a mouse. The press just before it decides: not
+ * every browser makes a click a PointerEvent, or reports a tap's click as one. Failing a recent
+ * press, the event's own pointer type; an event with neither (a key's `contextmenu`) is no touch.
+ */
 export function isTouchEvent(e: Event): boolean {
-    // A click is a PointerEvent in current browsers; otherwise fall back to the press before it.
-    const type = 'pointerType' in e && typeof e.pointerType === 'string' && e.pointerType ? e.pointerType : lastPointerType;
+    const recentPress = lastPress && performance.now() - lastPress.at < PRESS_WINDOW_MS ? lastPress.type : undefined;
+    const ownType = 'pointerType' in e && typeof e.pointerType === 'string' ? e.pointerType : undefined;
+    const type = recentPress || ownType;
     return type === 'touch' || type === 'pen';
 }
 
-/** `html` as the text it reads as. Parsed inert: nothing in it loads or runs. */
+const BLOCK_ELEMENTS = 'address, blockquote, dd, div, dl, dt, h1, h2, h3, h4, h5, h6, li, ol, p, pre, tr, ul';
+
+/**
+ * `html` as the text it reads as: line breaks kept where `<br>` and blocks put them, other
+ * whitespace collapsed. Parsed inert: nothing in it loads or runs.
+ */
 export function htmlToText(html: string): string {
-    return new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+    const body = new DOMParser().parseFromString(html, 'text/html').body;
+    const walker = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        node.nodeValue = node.nodeValue!.replace(/\s+/g, ' ');
+    }
+    body.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+    body.querySelectorAll(BLOCK_ELEMENTS).forEach(el => el.append('\n'));
+    return (body.textContent ?? '')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .join('\n');
 }

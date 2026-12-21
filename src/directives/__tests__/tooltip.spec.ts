@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent } from 'vue';
 
-import { closestTooltipText } from '../../helpers/tooltip-hosts';
+import { closestTooltipText, htmlToText } from '../../helpers/tooltip-hosts';
 import { vTooltip } from '../tooltip';
 
 vi.mock('@/components', () => ({
@@ -104,6 +104,13 @@ describe('v-tooltip', () => {
 
         wrapper.unmount();
         expect(closestTooltipText(wrapper.find('a').element)).toBeNull();
+    });
+
+    it('keeps the line breaks of an html tip, and only those', () => {
+        expect(htmlToText('<b>Added</b> today<br>by  Sean')).toBe('Added today\nby Sean');
+        expect(htmlToText('<p>Line\n  one.</p><p>Line two.</p>')).toBe('Line one.\nLine two.');
+        expect(htmlToText('<ul><li>Edge</li><li>Script</li></ul>')).toBe('Edge\nScript');
+        expect(htmlToText('<img src=x onerror="window.__xss = 1">safe')).toBe('safe');
     });
 
     it('keeps its text out of menus with the no-menu modifier, and so does no ancestor', async () => {

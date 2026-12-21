@@ -234,6 +234,8 @@ export function showContextMenu(e: MouseEvent | KeyboardEvent, config: ContextMe
         tipEl.classList.add('tip');
         // Like a heading: not an item, so read with the menu but never focused or activated.
         tipEl.setAttribute('role', 'presentation');
+        // Wraps within the width the items set, rather than stretching the menu to the viewport.
+        tipEl.style.contain = 'inline-size';
         tipEl.innerText = text;
         // Inert: a click here must not reach the overlay, which would close the menu.
         tipEl.addEventListener('click', e => e.stopPropagation());
