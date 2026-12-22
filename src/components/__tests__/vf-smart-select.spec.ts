@@ -156,10 +156,93 @@ describe('VfSmartSelect', () => {
     });
 
     it('falls back to the layout viewport when pinch-zoomed', async () => {
-        // zoomed in, the visual viewport is a window onto the page, not the visible page
-        await withVisualViewport({ offsetTop: 0, height: 150, scale: 2 }, async () => {
-            const { wrapper, list } = await openAt(100);
-            expect(list.style.maxHeight).toBe(`${window.innerHeight - 130 - 14}px`);
+        // zoomed in, the visual viewport is a window onto the page, not the visible page; and
+        // innerHeight follows it on mobile, so the layout viewport comes from the root element
+        const original = Object.getOwnPropertyDescriptor(document.documentElement, 'clientHeight');
+        Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 500 });
+        try {
+            await withVisualViewport({ offsetTop: 0, height: 150, scale: 2 }, async () => {
+                const { wrapper, list } = await openAt(100);
+                // 500 - 130 field bottom - 14
+                expect(list.style.maxHeight).toBe('356px');
+                wrapper.unmount();
+            });
+        } finally {
+            if (original) Object.defineProperty(document.documentElement, 'clientHeight', original);
+            else delete (document.documentElement as { clientHeight?: number }).clientHeight;
+        }
+    });
+
+    it('follows the field from the moment it opens, with no event to start it', async () => {
+        vi.useFakeTimers();
+        let fieldTop = 300;
+        const wrapper = mountSmartSelect({ debug: true });
+        const field = wrapper.find('.vf-smart-select').element as HTMLElement;
+        field.getBoundingClientRect = () => new DOMRect(0, fieldTop, 200, 30);
+        await wrapper.find('input').trigger('focus');
+        await wrapper.vm.$nextTick();
+        vi.advanceTimersByTime(20);
+        await wrapper.vm.$nextTick();
+        const list = document.querySelector<HTMLElement>('.vf-smart-select-options')!;
+        expect(parseFloat(list.style.top)).toBe(332);
+
+        // focus landed mid-transition: the field is still sliding, and nothing says so
+        fieldTop = 250;
+        vi.advanceTimersByTime(50);
+        expect(parseFloat(list.style.top)).toBe(282);
+        wrapper.unmount();
+    });
+
+    it('follows the field when content around it changes', async () => {
+        const { wrapper, list } = await openAt(300);
+        const field = wrapper.find('.vf-smart-select').element as HTMLElement;
+        vi.runAllTimers(); // settled; nothing is following any more
+        expect(parseFloat(list.style.top)).toBe(332);
+
+        // a message inserted above pushes the field down 40px
+        field.getBoundingClientRect = () => new DOMRect(0, 340, 200, 30);
+        document.body.prepend(document.createElement('p'));
+        await Promise.resolve();
+        vi.runAllTimers();
+        expect(parseFloat(list.style.top)).toBe(372);
+        wrapper.unmount();
+        document.body.querySelector(':scope > p')?.remove();
+    });
+
+    it('keeps choosing its side after a resize until the layout settles', async () => {
+        const viewport = { offsetTop: 0, height: 750 };
+        await withVisualViewport(viewport, async visualViewport => {
+            let fieldTop = 260;
+            vi.useFakeTimers();
+            const wrapper = mountSmartSelect({ debug: true });
+            const field = wrapper.find('.vf-smart-select').element as HTMLElement;
+            field.getBoundingClientRect = () => new DOMRect(0, fieldTop, 200, 30);
+            await openDropdown(wrapper);
+            const list = document.querySelector<HTMLElement>('.vf-smart-select-options')!;
+            Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 300 });
+            await wrapper.vm.$forceUpdate();
+            await wrapper.vm.$nextTick();
+            vi.runAllTimers();
+            expect(list.style.maxHeight).toBe('446px'); // below
+
+            // the keyboard takes the visible area to 600px: 296px below, 246px above, so below
+            viewport.height = 600;
+            visualViewport.dispatchEvent(new Event('resize'));
+            vi.advanceTimersByTime(50);
+            expect(list.style.maxHeight).toBe('296px');
+
+            // the modal is still sliding: the field ends up at 400 (156px below, 386px above)
+            // with no further resize, and the side is chosen again for where it ends up
+            fieldTop = 400;
+            vi.advanceTimersByTime(50);
+            expect(list.style.maxHeight).toBe('386px');
+
+            // settled: from here on the side holds, even where a fresh choice would differ
+            vi.runAllTimers();
+            fieldTop = 100;
+            document.dispatchEvent(new Event('scroll'));
+            vi.runAllTimers();
+            expect(list.style.maxHeight).toBe('86px');
             wrapper.unmount();
         });
     });
