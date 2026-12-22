@@ -568,35 +568,83 @@ function teleportOptionsContainer() {
 
 /**
  * The teleported list is placed in page coordinates, so it doesn't move with the field when a
- * scroll container scrolls or the viewport resizes -- an on-screen keyboard opening, say, which
- * shrinks a modal and scrolls the field to stay in view. Left behind, the list sits where the field
- * used to be, and the next re-render (the hover that a touch tap sends first) snaps it back under
- * the finger mid-tap, so the press lands on whatever is there now instead of the option.
+ * scroll container scrolls, the viewport resizes or pans, or a transition slides the field's
+ * container -- an on-screen keyboard opening, say, which shrinks a modal and scrolls the field to
+ * stay in view. Left behind, the list sits where the field used to be, and the next re-render (the
+ * hover that a touch tap sends first) snaps it back under the finger mid-tap, so the press lands on
+ * whatever is there now instead of the option.
+ *
+ * Any of those signals starts a per-frame check of the field's box and the visible area, which
+ * re-anchors the list whenever either has moved and stops once both have held still for a while.
+ * Following frames rather than single events is what catches a CSS transition (one transitionrun,
+ * then a slide) and a keyboard that reports its final size before it finishes animating.
  */
+const LAYOUT_SETTLE_FRAMES = 30;
 let layoutShiftFrame = 0;
+let layoutStableFrames = 0;
+let lastLayoutKey = '';
+
+function layoutKey() {
+    const rect = el.value?.getBoundingClientRect();
+    const { top, bottom } = visibleBounds();
+    return rect ? `${rect.top},${rect.left},${rect.width},${rect.height},${top},${bottom}` : '';
+}
+
+function followLayout() {
+    layoutShiftFrame = requestAnimationFrame(() => {
+        layoutShiftFrame = 0;
+        if (!shouldDisplayOptions.value) return;
+        const key = layoutKey();
+        if (key !== lastLayoutKey) {
+            lastLayoutKey = key;
+            layoutStableFrames = 0;
+            positionOptionsContainer();
+        } else if (++layoutStableFrames >= LAYOUT_SETTLE_FRAMES) {
+            return;
+        }
+        followLayout();
+    });
+}
+
 function handleLayoutShift(e: Event) {
     // the list scrolling its own options doesn't move the field
     if (e.target === optionsContainer.value) return;
-    if (!layoutShiftFrame) {
-        layoutShiftFrame = requestAnimationFrame(() => {
-            layoutShiftFrame = 0;
-            if (shouldDisplayOptions.value) positionOptionsContainer();
-        });
-    }
+    layoutStableFrames = 0;
+    if (!layoutShiftFrame) followLayout();
 }
 
 function listenForLayoutShifts() {
+    lastLayoutKey = layoutKey();
     document.addEventListener('scroll', handleLayoutShift, { capture: true, passive: true });
+    document.addEventListener('transitionrun', handleLayoutShift, { capture: true, passive: true });
     window.addEventListener('resize', handleLayoutShift, { passive: true });
     window.visualViewport?.addEventListener('resize', handleLayoutShift, { passive: true });
+    window.visualViewport?.addEventListener('scroll', handleLayoutShift, { passive: true });
 }
 
 function stopListeningForLayoutShifts() {
     document.removeEventListener('scroll', handleLayoutShift, { capture: true });
+    document.removeEventListener('transitionrun', handleLayoutShift, { capture: true });
     window.removeEventListener('resize', handleLayoutShift);
     window.visualViewport?.removeEventListener('resize', handleLayoutShift);
+    window.visualViewport?.removeEventListener('scroll', handleLayoutShift);
     cancelAnimationFrame(layoutShiftFrame);
     layoutShiftFrame = 0;
+}
+
+/**
+ * The part of the layout viewport the user can actually see, in client coordinates. Mobile
+ * browsers (and iOS webviews) leave the layout viewport alone when the on-screen keyboard opens and
+ * shrink and pan the visual viewport instead, so `innerHeight` would count space behind the
+ * keyboard. Zoomed in, the visual viewport is a pinch-zoom window rather than the visible page;
+ * fall back to the layout viewport there.
+ */
+function visibleBounds() {
+    const viewport = window.visualViewport;
+    if (viewport && Math.abs(viewport.scale - 1) < 0.01) {
+        return { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height };
+    }
+    return { top: 0, bottom: window.innerHeight };
 }
 
 /**
@@ -617,8 +665,9 @@ function positionOptionsContainer() {
 
     optionsEl.style.minWidth = elRect.width + 'px';
 
-    const spaceBelow = Math.max(0, window.innerHeight - elRect.bottom - OPTIONS_GAP - OPTIONS_VIEWPORT_MARGIN);
-    const spaceAbove = Math.max(0, elRect.top - OPTIONS_GAP - OPTIONS_VIEWPORT_MARGIN);
+    const visible = visibleBounds();
+    const spaceBelow = Math.max(0, visible.bottom - elRect.bottom - OPTIONS_GAP - OPTIONS_VIEWPORT_MARGIN);
+    const spaceAbove = Math.max(0, elRect.top - visible.top - OPTIONS_GAP - OPTIONS_VIEWPORT_MARGIN);
 
     // scrollHeight is the content height whether or not a max-height clamp is already in effect,
     // so this measurement doesn't inherit the clamp we applied on a previous pass
@@ -648,7 +697,7 @@ function positionOptionsContainer() {
 
     // read back the height the clamp actually produced -- opening upwards is anchored on it
     const targetTop = displayAbove
-        ? Math.max(OPTIONS_VIEWPORT_MARGIN, elRect.top - OPTIONS_GAP - optionsEl.offsetHeight)
+        ? Math.max(visible.top + OPTIONS_VIEWPORT_MARGIN, elRect.top - OPTIONS_GAP - optionsEl.offsetHeight)
         : elRect.bottom + OPTIONS_GAP;
 
     optionsEl.style.top = targetTop + window.scrollY + 'px';

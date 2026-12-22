@@ -64,7 +64,7 @@ describe('VfSmartSelect', () => {
         expect(wrapper.find('.vf-smart-select').classes()).toContain('open');
     });
 
-    it('keeps the open list anchored to the field when a container scrolls', async () => {
+    it('keeps the open list anchored to the field when the field moves', async () => {
         vi.useFakeTimers();
         const scroller = document.createElement('div');
         document.body.appendChild(scroller);
@@ -84,11 +84,44 @@ describe('VfSmartSelect', () => {
         fieldTop = 200;
         scroller.dispatchEvent(new Event('scroll'));
         vi.runAllTimers();
-
         expect(parseFloat(list.style.top)).toBe(initialTop - 100);
+
+        // a CSS transition then slides the field another 40px over several frames, announced by a
+        // single transitionrun at the start
+        scroller.dispatchEvent(new Event('transitionrun', { bubbles: true }));
+        vi.advanceTimersByTime(50);
+        fieldTop = 180;
+        vi.advanceTimersByTime(50);
+        fieldTop = 160;
+        vi.runAllTimers();
+        expect(parseFloat(list.style.top)).toBe(initialTop - 140);
 
         wrapper.unmount();
         scroller.remove();
+    });
+
+    it('sizes the list to the visible area, not the space behind an on-screen keyboard', async () => {
+        vi.useFakeTimers();
+        const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+        // the keyboard leaves the layout viewport alone and shrinks the visual viewport to 300px
+        Object.defineProperty(window, 'visualViewport', {
+            configurable: true,
+            value: { scale: 1, offsetTop: 0, height: 300, addEventListener() {}, removeEventListener() {} }
+        });
+        try {
+            const wrapper = mountSmartSelect({ debug: true });
+            const field = wrapper.find('.vf-smart-select').element as HTMLElement;
+            field.getBoundingClientRect = () => new DOMRect(0, 100, 200, 30);
+            await openDropdown(wrapper);
+
+            const list = document.querySelector<HTMLElement>('.vf-smart-select-options')!;
+            // 300 visible - 130 field bottom - 2 gap - 12 margin
+            expect(list.style.maxHeight).toBe('156px');
+            wrapper.unmount();
+        } finally {
+            if (original) Object.defineProperty(window, 'visualViewport', original);
+            else delete (window as { visualViewport?: unknown }).visualViewport;
+        }
     });
 
     it('renders options when open', async () => {
