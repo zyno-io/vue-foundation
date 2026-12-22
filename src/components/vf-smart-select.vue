@@ -574,8 +574,9 @@ function teleportOptionsContainer() {
  * hover that a touch tap sends first) snaps it back under the finger mid-tap, so the press lands on
  * whatever is there now instead of the option.
  *
- * Any of those signals starts a per-frame check of the field's box and the visible area, which
- * re-anchors the list whenever either has moved and stops once both have held still for a while.
+ * Any of those signals, or content changing around the field, starts a per-frame check of the
+ * field's box and the visible area, which re-anchors the list whenever either has moved and stops
+ * once both have held still for a while.
  * Following frames rather than single events is what catches a CSS transition (one transitionrun,
  * then a slide) and a keyboard that reports its final size before it finishes animating.
  */
@@ -585,6 +586,8 @@ let layoutStableFrames = 0;
 let lastFieldKey = '';
 let lastViewportKey = '';
 let lastViewportHeight = 0;
+/** Set when the visible area resizes; the side is re-chosen on every move until the layout settles. */
+let rechoosingSide = false;
 
 /** Where the field sits on the page: its client box plus the page scroll the absolute list rides on. */
 function fieldKey() {
@@ -613,14 +616,18 @@ function followLayout() {
             // arriving (or leaving) resizes the visible area, so choose again; the field moving or
             // the visible area panning -- a search reflowing the modal, a finger dragging the page --
             // keeps the commitment, so the list doesn't flip back and forth across the field
+            // keep choosing until things settle: a centered modal can still be sliding into its
+            // final place for a while after the visible area has taken its new size
             const viewportHeight = visibleHeight();
-            if (viewportHeight !== lastViewportHeight) optionsDisplayAbove = null;
+            if (viewportHeight !== lastViewportHeight) rechoosingSide = true;
+            if (rechoosingSide) optionsDisplayAbove = null;
             lastViewportHeight = viewportHeight;
             lastFieldKey = field;
             lastViewportKey = viewport;
             layoutStableFrames = 0;
             positionOptionsContainer();
         } else if (++layoutStableFrames >= LAYOUT_SETTLE_FRAMES) {
+            rechoosingSide = false;
             return;
         }
         followLayout();
@@ -634,15 +641,31 @@ function handleLayoutShift(e: Event) {
     if (!layoutShiftFrame) followLayout();
 }
 
+// content inserted or removed around the field (an async section, a validation message) can move
+// it with no scroll, resize or transition to say so
+let layoutMutationObserver: MutationObserver | undefined;
+function handleLayoutMutations(mutations: MutationRecord[]) {
+    const list = optionsContainer.value;
+    if (list && mutations.every(m => list.contains(m.target))) return;
+    layoutStableFrames = 0;
+    if (!layoutShiftFrame) followLayout();
+}
+
 function listenForLayoutShifts() {
     lastFieldKey = fieldKey();
     lastViewportKey = viewportKey();
     lastViewportHeight = visibleHeight();
+    rechoosingSide = false;
     document.addEventListener('scroll', handleLayoutShift, { capture: true, passive: true });
     document.addEventListener('transitionrun', handleLayoutShift, { capture: true, passive: true });
     window.addEventListener('resize', handleLayoutShift, { passive: true });
     window.visualViewport?.addEventListener('resize', handleLayoutShift, { passive: true });
     window.visualViewport?.addEventListener('scroll', handleLayoutShift, { passive: true });
+    // this also starts following as the list opens -- teleporting it onto the body is a mutation --
+    // which covers focus landing mid-transition, with the field already on the move and no further
+    // signal coming
+    layoutMutationObserver ??= new MutationObserver(handleLayoutMutations);
+    layoutMutationObserver.observe(document.body, { childList: true, subtree: true });
 }
 
 function stopListeningForLayoutShifts() {
@@ -651,6 +674,7 @@ function stopListeningForLayoutShifts() {
     window.removeEventListener('resize', handleLayoutShift);
     window.visualViewport?.removeEventListener('resize', handleLayoutShift);
     window.visualViewport?.removeEventListener('scroll', handleLayoutShift);
+    layoutMutationObserver?.disconnect();
     cancelAnimationFrame(layoutShiftFrame);
     layoutShiftFrame = 0;
 }
@@ -667,7 +691,8 @@ function visibleBounds() {
     if (viewport && Math.abs(viewport.scale - 1) < 0.01) {
         return { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height };
     }
-    return { top: 0, bottom: window.innerHeight };
+    // innerHeight follows the zoomed visual viewport on mobile; clientHeight is the layout viewport
+    return { top: 0, bottom: document.documentElement.clientHeight || window.innerHeight };
 }
 
 /**
