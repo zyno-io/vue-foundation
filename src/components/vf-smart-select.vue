@@ -334,7 +334,9 @@ watch(searchText, () => {
 watch(shouldDisplayOptions, () => {
     if (shouldDisplayOptions.value) {
         setTimeout(handleOptionsDisplayed, 0);
+        listenForLayoutShifts();
     } else {
+        stopListeningForLayoutShifts();
         isSearching.value = false;
         hasSearchMarks = false;
         searchText.value = selectedOptionTitle.value ?? '';
@@ -402,6 +404,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+    stopListeningForLayoutShifts();
     optionsContainer.value?.remove();
     updateFilteringSearchText.cancel();
 });
@@ -561,6 +564,39 @@ function teleportOptionsContainer() {
     optionsEl.style.visibility = 'visible';
 
     setTimeout(highlightInitialOption, 0);
+}
+
+/**
+ * The teleported list is placed in page coordinates, so it doesn't move with the field when a
+ * scroll container scrolls or the viewport resizes -- an on-screen keyboard opening, say, which
+ * shrinks a modal and scrolls the field to stay in view. Left behind, the list sits where the field
+ * used to be, and the next re-render (the hover that a touch tap sends first) snaps it back under
+ * the finger mid-tap, so the press lands on whatever is there now instead of the option.
+ */
+let layoutShiftFrame = 0;
+function handleLayoutShift(e: Event) {
+    // the list scrolling its own options doesn't move the field
+    if (e.target === optionsContainer.value) return;
+    if (!layoutShiftFrame) {
+        layoutShiftFrame = requestAnimationFrame(() => {
+            layoutShiftFrame = 0;
+            if (shouldDisplayOptions.value) positionOptionsContainer();
+        });
+    }
+}
+
+function listenForLayoutShifts() {
+    document.addEventListener('scroll', handleLayoutShift, { capture: true, passive: true });
+    window.addEventListener('resize', handleLayoutShift, { passive: true });
+    window.visualViewport?.addEventListener('resize', handleLayoutShift, { passive: true });
+}
+
+function stopListeningForLayoutShifts() {
+    document.removeEventListener('scroll', handleLayoutShift, { capture: true });
+    window.removeEventListener('resize', handleLayoutShift);
+    window.visualViewport?.removeEventListener('resize', handleLayoutShift);
+    cancelAnimationFrame(layoutShiftFrame);
+    layoutShiftFrame = 0;
 }
 
 /**
