@@ -46,15 +46,25 @@ async function openAt(top: number, { debug = true } = {}) {
     return { wrapper, list: document.querySelector<HTMLElement>('.vf-smart-select-options')! };
 }
 
-/** Runs `fn` with a stand-in visual viewport at 1x; mutate `viewport` to resize or pan it. */
-async function withVisualViewport(viewport: { offsetTop: number; height: number; scale?: number }, fn: () => Promise<void>) {
+/**
+ * Runs `fn` with a stand-in visual viewport at 1x. Mutate `viewport` to resize or pan it, then
+ * dispatch 'resize' or 'scroll' on the target `fn` receives.
+ */
+async function withVisualViewport(viewport: { offsetTop: number; height: number; scale?: number }, fn: (target: EventTarget) => Promise<void>) {
     const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const target = new EventTarget();
     Object.defineProperty(window, 'visualViewport', {
         configurable: true,
-        get: () => ({ scale: 1, addEventListener() {}, removeEventListener() {}, ...viewport })
+        get: () =>
+            Object.assign(Object.create(target), {
+                scale: 1,
+                ...viewport,
+                addEventListener: target.addEventListener.bind(target),
+                removeEventListener: target.removeEventListener.bind(target)
+            })
     });
     try {
-        await fn();
+        await fn(target);
     } finally {
         if (original) Object.defineProperty(window, 'visualViewport', original);
         else delete (window as { visualViewport?: unknown }).visualViewport;
@@ -156,7 +166,7 @@ describe('VfSmartSelect', () => {
 
     it('chooses its side again when a keyboard arrives after it opened', async () => {
         const viewport = { offsetTop: 0, height: 750 };
-        await withVisualViewport(viewport, async () => {
+        await withVisualViewport(viewport, async visualViewport => {
             const { wrapper, list } = await openAt(260);
             Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 300 });
             await wrapper.vm.$forceUpdate();
@@ -166,9 +176,41 @@ describe('VfSmartSelect', () => {
 
             // the keyboard leaves 110px below the field and 246px above it
             viewport.height = 414;
-            window.dispatchEvent(new Event('resize'));
+            visualViewport.dispatchEvent(new Event('resize'));
             vi.runAllTimers();
             expect(list.style.maxHeight).toBe('246px');
+            wrapper.unmount();
+        });
+    });
+
+    it('keeps its side while the field moves or the visible area pans', async () => {
+        const viewport = { offsetTop: 0, height: 750 };
+        await withVisualViewport(viewport, async visualViewport => {
+            let fieldTop = 260;
+            vi.useFakeTimers();
+            const wrapper = mountSmartSelect({ debug: true });
+            const field = wrapper.find('.vf-smart-select').element as HTMLElement;
+            field.getBoundingClientRect = () => new DOMRect(0, fieldTop, 200, 30);
+            await openDropdown(wrapper);
+            const list = document.querySelector<HTMLElement>('.vf-smart-select-options')!;
+            Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 300 });
+            await wrapper.vm.$forceUpdate();
+            await wrapper.vm.$nextTick();
+            vi.runAllTimers();
+            expect(list.style.maxHeight).toBe('446px'); // below
+
+            // the field moves down until below is short (166px) and above roomy (526px): a fresh
+            // choice would flip above, but the list holds the side it committed to
+            fieldTop = 540;
+            document.dispatchEvent(new Event('scroll'));
+            vi.runAllTimers();
+            expect(list.style.maxHeight).toBe('166px');
+
+            // the visible area pans without resizing: still no flip
+            viewport.offsetTop = 40;
+            visualViewport.dispatchEvent(new Event('scroll'));
+            vi.runAllTimers();
+            expect(list.style.maxHeight).toBe('206px');
             wrapper.unmount();
         });
     });

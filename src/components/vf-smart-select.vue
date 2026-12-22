@@ -585,6 +585,8 @@ let layoutStableFrames = 0;
 let lastFieldKey = '';
 let lastViewportKey = '';
 let lastViewportHeight = 0;
+/** Set when the visible area resizes; the side is re-chosen on every move until the layout settles. */
+let rechoosingSide = false;
 
 /** Where the field sits on the page: its client box plus the page scroll the absolute list rides on. */
 function fieldKey() {
@@ -613,14 +615,18 @@ function followLayout() {
             // arriving (or leaving) resizes the visible area, so choose again; the field moving or
             // the visible area panning -- a search reflowing the modal, a finger dragging the page --
             // keeps the commitment, so the list doesn't flip back and forth across the field
+            // keep choosing until things settle: a centered modal can still be sliding into its
+            // final place for a while after the visible area has taken its new size
             const viewportHeight = visibleHeight();
-            if (viewportHeight !== lastViewportHeight) optionsDisplayAbove = null;
+            if (viewportHeight !== lastViewportHeight) rechoosingSide = true;
+            if (rechoosingSide) optionsDisplayAbove = null;
             lastViewportHeight = viewportHeight;
             lastFieldKey = field;
             lastViewportKey = viewport;
             layoutStableFrames = 0;
             positionOptionsContainer();
         } else if (++layoutStableFrames >= LAYOUT_SETTLE_FRAMES) {
+            rechoosingSide = false;
             return;
         }
         followLayout();
@@ -638,11 +644,15 @@ function listenForLayoutShifts() {
     lastFieldKey = fieldKey();
     lastViewportKey = viewportKey();
     lastViewportHeight = visibleHeight();
+    rechoosingSide = false;
     document.addEventListener('scroll', handleLayoutShift, { capture: true, passive: true });
     document.addEventListener('transitionrun', handleLayoutShift, { capture: true, passive: true });
     window.addEventListener('resize', handleLayoutShift, { passive: true });
     window.visualViewport?.addEventListener('resize', handleLayoutShift, { passive: true });
     window.visualViewport?.addEventListener('scroll', handleLayoutShift, { passive: true });
+    // the field may already be on the move (focus landed mid-transition) with no further signal coming
+    layoutStableFrames = 0;
+    if (!layoutShiftFrame) followLayout();
 }
 
 function stopListeningForLayoutShifts() {
@@ -667,7 +677,8 @@ function visibleBounds() {
     if (viewport && Math.abs(viewport.scale - 1) < 0.01) {
         return { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height };
     }
-    return { top: 0, bottom: window.innerHeight };
+    // innerHeight follows the zoomed visual viewport on mobile; clientHeight is the layout viewport
+    return { top: 0, bottom: document.documentElement.clientHeight || window.innerHeight };
 }
 
 /**
