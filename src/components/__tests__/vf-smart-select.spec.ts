@@ -64,6 +64,33 @@ describe('VfSmartSelect', () => {
         expect(wrapper.find('.vf-smart-select').classes()).toContain('open');
     });
 
+    it('keeps the open list anchored to the field when a container scrolls', async () => {
+        vi.useFakeTimers();
+        const scroller = document.createElement('div');
+        document.body.appendChild(scroller);
+        const wrapper = mount(VfSmartSelect, {
+            props: { modelValue: null, options, formatter: (o: TestOption) => o.name, keyField: 'id' as keyof TestOption, debug: true },
+            attachTo: scroller
+        });
+        const field = wrapper.find('.vf-smart-select').element as HTMLElement;
+        let fieldTop = 300;
+        field.getBoundingClientRect = () => new DOMRect(0, fieldTop, 200, 30);
+        await openDropdown(wrapper);
+
+        const list = document.querySelector<HTMLElement>('.vf-smart-select-options')!;
+        const initialTop = parseFloat(list.style.top);
+
+        // the keyboard shrank the modal and its body scrolled the field up by 100px
+        fieldTop = 200;
+        scroller.dispatchEvent(new Event('scroll'));
+        vi.runAllTimers();
+
+        expect(parseFloat(list.style.top)).toBe(initialTop - 100);
+
+        wrapper.unmount();
+        scroller.remove();
+    });
+
     it('renders options when open', async () => {
         vi.useFakeTimers();
         const wrapper = mountSmartSelect({ debug: true });
