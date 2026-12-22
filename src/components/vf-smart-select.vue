@@ -582,21 +582,42 @@ function teleportOptionsContainer() {
 const LAYOUT_SETTLE_FRAMES = 30;
 let layoutShiftFrame = 0;
 let layoutStableFrames = 0;
-let lastLayoutKey = '';
+let lastFieldKey = '';
+let lastViewportKey = '';
+let lastViewportHeight = 0;
 
-function layoutKey() {
+/** Where the field sits on the page: its client box plus the page scroll the absolute list rides on. */
+function fieldKey() {
     const rect = el.value?.getBoundingClientRect();
+    return rect ? `${rect.top},${rect.left},${rect.width},${rect.height},${window.scrollX},${window.scrollY}` : '';
+}
+
+function visibleHeight() {
     const { top, bottom } = visibleBounds();
-    return rect ? `${rect.top},${rect.left},${rect.width},${rect.height},${top},${bottom}` : '';
+    return bottom - top;
+}
+
+function viewportKey() {
+    const { top, bottom } = visibleBounds();
+    return `${top},${bottom}`;
 }
 
 function followLayout() {
     layoutShiftFrame = requestAnimationFrame(() => {
         layoutShiftFrame = 0;
         if (!shouldDisplayOptions.value) return;
-        const key = layoutKey();
-        if (key !== lastLayoutKey) {
-            lastLayoutKey = key;
+        const field = fieldKey();
+        const viewport = viewportKey();
+        if (field !== lastFieldKey || viewport !== lastViewportKey) {
+            // the side committed to at open was chosen against the room there was then. a keyboard
+            // arriving (or leaving) resizes the visible area, so choose again; the field moving or
+            // the visible area panning -- a search reflowing the modal, a finger dragging the page --
+            // keeps the commitment, so the list doesn't flip back and forth across the field
+            const viewportHeight = visibleHeight();
+            if (viewportHeight !== lastViewportHeight) optionsDisplayAbove = null;
+            lastViewportHeight = viewportHeight;
+            lastFieldKey = field;
+            lastViewportKey = viewport;
             layoutStableFrames = 0;
             positionOptionsContainer();
         } else if (++layoutStableFrames >= LAYOUT_SETTLE_FRAMES) {
@@ -614,7 +635,9 @@ function handleLayoutShift(e: Event) {
 }
 
 function listenForLayoutShifts() {
-    lastLayoutKey = layoutKey();
+    lastFieldKey = fieldKey();
+    lastViewportKey = viewportKey();
+    lastViewportHeight = visibleHeight();
     document.addEventListener('scroll', handleLayoutShift, { capture: true, passive: true });
     document.addEventListener('transitionrun', handleLayoutShift, { capture: true, passive: true });
     window.addEventListener('resize', handleLayoutShift, { passive: true });

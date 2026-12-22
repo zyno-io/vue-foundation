@@ -36,6 +36,31 @@ async function openDropdown(wrapper: ReturnType<typeof mountSmartSelect>) {
     await wrapper.vm.$nextTick();
 }
 
+/** Opens a select whose field sits at `top` (30px tall) in client coordinates. */
+async function openAt(top: number, { debug = true } = {}) {
+    vi.useFakeTimers();
+    const wrapper = mountSmartSelect({ debug });
+    const field = wrapper.find('.vf-smart-select').element as HTMLElement;
+    field.getBoundingClientRect = () => new DOMRect(0, top, 200, 30);
+    await openDropdown(wrapper);
+    return { wrapper, list: document.querySelector<HTMLElement>('.vf-smart-select-options')! };
+}
+
+/** Runs `fn` with a stand-in visual viewport at 1x; mutate `viewport` to resize or pan it. */
+async function withVisualViewport(viewport: { offsetTop: number; height: number; scale?: number }, fn: () => Promise<void>) {
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        get: () => ({ scale: 1, addEventListener() {}, removeEventListener() {}, ...viewport })
+    });
+    try {
+        await fn();
+    } finally {
+        if (original) Object.defineProperty(window, 'visualViewport', original);
+        else delete (window as { visualViewport?: unknown }).visualViewport;
+    }
+}
+
 describe('VfSmartSelect', () => {
     afterEach(() => {
         vi.useRealTimers();
@@ -101,26 +126,97 @@ describe('VfSmartSelect', () => {
     });
 
     it('sizes the list to the visible area, not the space behind an on-screen keyboard', async () => {
-        vi.useFakeTimers();
-        const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
         // the keyboard leaves the layout viewport alone and shrinks the visual viewport to 300px
-        Object.defineProperty(window, 'visualViewport', {
-            configurable: true,
-            value: { scale: 1, offsetTop: 0, height: 300, addEventListener() {}, removeEventListener() {} }
-        });
-        try {
-            const wrapper = mountSmartSelect({ debug: true });
-            const field = wrapper.find('.vf-smart-select').element as HTMLElement;
-            field.getBoundingClientRect = () => new DOMRect(0, 100, 200, 30);
-            await openDropdown(wrapper);
-
-            const list = document.querySelector<HTMLElement>('.vf-smart-select-options')!;
+        await withVisualViewport({ offsetTop: 0, height: 300 }, async () => {
+            const { wrapper, list } = await openAt(100);
             // 300 visible - 130 field bottom - 2 gap - 12 margin
             expect(list.style.maxHeight).toBe('156px');
             wrapper.unmount();
+        });
+    });
+
+    it('measures the room from a panned visual viewport', async () => {
+        // the visible area starts 200px down the layout viewport (iOS panned it to reveal a field)
+        await withVisualViewport({ offsetTop: 200, height: 300 }, async () => {
+            const { wrapper, list } = await openAt(250);
+            // 500 visible bottom - 280 field bottom - 2 gap - 12 margin
+            expect(list.style.maxHeight).toBe('206px');
+            wrapper.unmount();
+        });
+    });
+
+    it('falls back to the layout viewport when pinch-zoomed', async () => {
+        // zoomed in, the visual viewport is a window onto the page, not the visible page
+        await withVisualViewport({ offsetTop: 0, height: 150, scale: 2 }, async () => {
+            const { wrapper, list } = await openAt(100);
+            expect(list.style.maxHeight).toBe(`${window.innerHeight - 130 - 14}px`);
+            wrapper.unmount();
+        });
+    });
+
+    it('chooses its side again when a keyboard arrives after it opened', async () => {
+        const viewport = { offsetTop: 0, height: 750 };
+        await withVisualViewport(viewport, async () => {
+            const { wrapper, list } = await openAt(260);
+            Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 300 });
+            await wrapper.vm.$forceUpdate();
+            await wrapper.vm.$nextTick();
+            // 750 - 290 field bottom - 14: below fits the 300px list
+            expect(list.style.maxHeight).toBe('446px');
+
+            // the keyboard leaves 110px below the field and 246px above it
+            viewport.height = 414;
+            window.dispatchEvent(new Event('resize'));
+            vi.runAllTimers();
+            expect(list.style.maxHeight).toBe('246px');
+            wrapper.unmount();
+        });
+    });
+
+    it('follows a page scroll when the field itself stays put', async () => {
+        const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
+        try {
+            // a field in a fixed modal keeps its client box while the page under it scrolls
+            const { wrapper, list } = await openAt(300);
+            expect(parseFloat(list.style.top)).toBe(332);
+            Object.defineProperty(window, 'scrollY', { configurable: true, value: 100 });
+            document.dispatchEvent(new Event('scroll'));
+            vi.runAllTimers();
+            expect(parseFloat(list.style.top)).toBe(432);
+            wrapper.unmount();
         } finally {
-            if (original) Object.defineProperty(window, 'visualViewport', original);
-            else delete (window as { visualViewport?: unknown }).visualViewport;
+            if (original) Object.defineProperty(window, 'scrollY', original);
+            else delete (window as { scrollY?: number }).scrollY;
+        }
+    });
+
+    it('stops listening for layout changes once closed or unmounted', async () => {
+        const add = vi.spyOn(document, 'addEventListener');
+        const remove = vi.spyOn(document, 'removeEventListener');
+        try {
+            const listeners = () => add.mock.calls.filter(([type]) => type === 'scroll' || type === 'transitionrun');
+            const expectRemoved = () => {
+                for (const [type, handler] of listeners()) expect(remove).toHaveBeenCalledWith(type, handler, { capture: true });
+            };
+
+            // closed by blurring the field
+            const { wrapper } = await openAt(100, { debug: false });
+            expect(listeners()).toHaveLength(2);
+            await wrapper.find('input').trigger('blur');
+            await wrapper.vm.$nextTick();
+            expectRemoved();
+            wrapper.unmount();
+
+            // unmounted while still open
+            add.mockClear();
+            remove.mockClear();
+            const { wrapper: open } = await openAt(100);
+            expect(listeners()).toHaveLength(2);
+            open.unmount();
+            expectRemoved();
+        } finally {
+            add.mockRestore();
+            remove.mockRestore();
         }
     });
 
