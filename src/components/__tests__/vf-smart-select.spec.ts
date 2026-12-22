@@ -193,6 +193,17 @@ describe('VfSmartSelect', () => {
         wrapper.unmount();
     });
 
+    it('ignores content changing inside its own list', async () => {
+        const { wrapper, list } = await openAt(300);
+        vi.runAllTimers(); // settled
+        const frame = vi.spyOn(window, 'requestAnimationFrame');
+        list.appendChild(document.createElement('div'));
+        await Promise.resolve();
+        expect(frame).not.toHaveBeenCalled();
+        frame.mockRestore();
+        wrapper.unmount();
+    });
+
     it('follows the field when content around it changes', async () => {
         const { wrapper, list } = await openAt(300);
         const field = wrapper.find('.vf-smart-select').element as HTMLElement;
@@ -318,6 +329,7 @@ describe('VfSmartSelect', () => {
     it('stops listening for layout changes once closed or unmounted', async () => {
         const add = vi.spyOn(document, 'addEventListener');
         const remove = vi.spyOn(document, 'removeEventListener');
+        const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
         try {
             const listeners = () => add.mock.calls.filter(([type]) => type === 'scroll' || type === 'transitionrun');
             const expectRemoved = () => {
@@ -327,9 +339,11 @@ describe('VfSmartSelect', () => {
             // closed by blurring the field
             const { wrapper } = await openAt(100, { debug: false });
             expect(listeners()).toHaveLength(2);
+            disconnect.mockClear();
             await wrapper.find('input').trigger('blur');
             await wrapper.vm.$nextTick();
             expectRemoved();
+            expect(disconnect).toHaveBeenCalled();
             wrapper.unmount();
 
             // unmounted while still open
@@ -337,11 +351,14 @@ describe('VfSmartSelect', () => {
             remove.mockClear();
             const { wrapper: open } = await openAt(100);
             expect(listeners()).toHaveLength(2);
+            disconnect.mockClear();
             open.unmount();
             expectRemoved();
+            expect(disconnect).toHaveBeenCalled();
         } finally {
             add.mockRestore();
             remove.mockRestore();
+            disconnect.mockRestore();
         }
     });
 
